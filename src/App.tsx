@@ -29,7 +29,9 @@ function metaLine(item: Recommendation): string {
     item.meanScore != null ? `${item.meanScore}%` : null,
     item.year ? String(item.year) : null,
     formatLabel(item.format),
-    item.episodes ? `${item.episodes} ep${item.episodes === 1 ? "" : "s"}` : null,
+    item.format !== "MOVIE" && item.episodes
+      ? `${item.episodes} ep${item.episodes === 1 ? "" : "s"}`
+      : null,
   ].filter(Boolean);
   return parts.join("  ·  ");
 }
