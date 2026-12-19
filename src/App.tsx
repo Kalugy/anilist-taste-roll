@@ -1,7 +1,36 @@
 import { useMemo, useState, type FormEvent } from "react";
-import type { ProfileSummary, Recommendation, RecommendResponse } from "./types";
+import type {
+  PopularResponse,
+  ProfileSummary,
+  Recommendation,
+  RecommendResponse,
+} from "./types";
 
 const EXAMPLE = "Karugy";
+const CURRENT_YEAR = 2026;
+const GENRES = [
+  "Action",
+  "Adventure",
+  "Comedy",
+  "Drama",
+  "Fantasy",
+  "Horror",
+  "Mecha",
+  "Music",
+  "Mystery",
+  "Psychological",
+  "Romance",
+  "Sci-Fi",
+  "Slice of Life",
+  "Sports",
+  "Supernatural",
+  "Thriller",
+];
+const TOPIC_CHIPS = ["Isekai", "Time Travel", "Martial Arts", "Historical"];
+const YEARS = Array.from({ length: CURRENT_YEAR - 1939 }, (_, index) => CURRENT_YEAR - index);
+
+type YearChoice = "any" | "recent" | `${number}`;
+type ViewMode = "taste" | "random" | "popular";
 
 function formatLabel(format: string | null): string {
   switch (format) {
@@ -24,46 +53,129 @@ function formatLabel(format: string | null): string {
   }
 }
 
+function episodeOrAiring(item: Recommendation): string | null {
+  if (item.airing) {
+    if (item.format === "MOVIE" && /^\d+\s*eps?$/i.test(item.airing.trim())) {
+      return null;
+    }
+    return item.airing;
+  }
+  if (item.format === "MOVIE" || !item.episodes) return null;
+  return `${item.episodes} ep${item.episodes === 1 ? "" : "s"}`;
+}
+
 function metaLine(item: Recommendation): string {
   const parts = [
     item.meanScore != null ? `${item.meanScore}%` : null,
     item.year ? String(item.year) : null,
     formatLabel(item.format),
-    item.format !== "MOVIE" && item.episodes
-      ? `${item.episodes} ep${item.episodes === 1 ? "" : "s"}`
-      : null,
+    episodeOrAiring(item),
   ].filter(Boolean);
   return parts.join("  ·  ");
+}
+
+function yearPayload(choice: YearChoice): string | number {
+  if (choice === "any" || choice === "recent") return choice;
+  return Number(choice);
+}
+
+function DiceIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="dice-icon">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+      <circle cx="8.2" cy="8.2" r="1.15" />
+      <circle cx="15.8" cy="8.2" r="1.15" />
+      <circle cx="12" cy="12" r="1.15" />
+      <circle cx="8.2" cy="15.8" r="1.15" />
+      <circle cx="15.8" cy="15.8" r="1.15" />
+    </svg>
+  );
 }
 
 export default function App() {
   const [input, setInput] = useState("");
   const [count, setCount] = useState<1 | 2>(2);
+  const [yearChoice, setYearChoice] = useState<YearChoice>("any");
+  const [genres, setGenres] = useState<string[]>([]);
+  const [topics, setTopics] = useState<string[]>([]);
+  const [topicDraft, setTopicDraft] = useState("");
   const [loading, setLoading] = useState(false);
+  const [diceRolling, setDiceRolling] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emptyMessage, setEmptyMessage] = useState<string | null>(null);
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [recs, setRecs] = useState<Recommendation[]>([]);
+  const [popular, setPopular] = useState<Recommendation[]>([]);
   const [seenIds, setSeenIds] = useState<number[]>([]);
   const [remaining, setRemaining] = useState<number | null>(null);
   const [revealKey, setRevealKey] = useState(0);
+  const [view, setView] = useState<ViewMode>("taste");
 
-  const canRoll = Boolean(profile) && !loading;
+  const specificYear = yearChoice !== "any" && yearChoice !== "recent";
+  const filtersActive = yearChoice !== "any" || genres.length > 0 || topics.length > 0;
+
   const heading = useMemo(() => {
-    if (!profile) return "Find the next anime that fits.";
+    if (view === "random") return "Random pick";
+    if (view === "popular") return "Trending now";
+    if (!profile) return "Tonight’s picks";
     return `Tonight’s picks for ${profile.name}`;
-  }, [profile]);
+  }, [profile, view]);
 
-  async function roll(nextInput: string, excludeIds: number[], nextCount: 1 | 2) {
+  const filterSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (yearChoice === "recent") parts.push("Last year");
+    else if (specificYear) parts.push(yearChoice);
+    if (genres.length > 0) parts.push(genres.join(" / "));
+    if (topics.length > 0) parts.push(topics.join(" / "));
+    return parts.join(" · ");
+  }, [genres, specificYear, topics, yearChoice]);
+
+  function resetRollMemory() {
+    setSeenIds([]);
+  }
+
+  function toggleGenre(genre: string) {
+    setGenres((current) =>
+      current.includes(genre) ? current.filter((item) => item !== genre) : [...current, genre],
+    );
+    resetRollMemory();
+  }
+
+  function addTopic(raw: string) {
+    const value = raw.trim();
+    if (!value) return;
+    setTopics((current) =>
+      current.some((item) => item.toLowerCase() === value.toLowerCase())
+        ? current
+        : [...current, value].slice(0, 5),
+    );
+    setTopicDraft("");
+    resetRollMemory();
+  }
+
+  async function roll(
+    nextInput: string,
+    excludeIds: number[],
+    nextCount: 1 | 2,
+    mode: "taste" | "random" = "taste",
+  ) {
     setLoading(true);
     setError(null);
+    setEmptyMessage(null);
+    setPopular([]);
+    setView(mode);
     try {
-      const response = await fetch("/api/recommend", {
+      const response = await fetch(mode === "random" ? "/api/random" : "/api/recommend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           input: nextInput,
           count: nextCount,
           excludeIds,
+          yearFilter: yearPayload(yearChoice),
+          genres,
+          topics,
+          mode,
         }),
       });
       const payload = (await response.json()) as RecommendResponse & {
@@ -72,9 +184,15 @@ export default function App() {
       if (!response.ok) {
         throw new Error(payload.error?.message || "Could not load recommendations.");
       }
+      setView(mode);
       setProfile(payload.profile);
       setRecs(payload.recommendations);
       setRemaining(payload.remaining);
+      setEmptyMessage(
+        payload.recommendations.length === 0
+          ? payload.emptyMessage || "No unseen titles matched those filters."
+          : null,
+      );
       setSeenIds((prev) => [
         ...prev,
         ...payload.recommendations.map((item) => item.id),
@@ -82,6 +200,45 @@ export default function App() {
       setRevealKey((key) => key + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load recommendations.");
+    } finally {
+      setLoading(false);
+      setDiceRolling(false);
+    }
+  }
+
+  async function loadPopular() {
+    setLoading(true);
+    setError(null);
+    setEmptyMessage(null);
+    setRecs([]);
+    setPopular([]);
+    setView("popular");
+    try {
+      const response = await fetch("/api/popular", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          yearFilter: yearPayload(yearChoice),
+          genres,
+          topics,
+        }),
+      });
+      const payload = (await response.json()) as PopularResponse & {
+        error?: { message: string };
+      };
+      if (!response.ok) {
+        throw new Error(payload.error?.message || "Could not load trending anime.");
+      }
+      setView("popular");
+      setPopular(payload.items);
+      setEmptyMessage(
+        payload.items.length === 0
+          ? "Nothing trending matched those filters. Try another genre or year."
+          : null,
+      );
+      setRevealKey((key) => key + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load trending anime.");
     } finally {
       setLoading(false);
     }
@@ -92,12 +249,18 @@ export default function App() {
     const value = input.trim();
     if (!value) {
       setError("Paste an AniList profile URL or username.");
+      setEmptyMessage(null);
+      setRecs([]);
+      setPopular([]);
+      setProfile(null);
+      setView("taste");
       return;
     }
     setSeenIds([]);
     setProfile(null);
     setRecs([]);
-    void roll(value, [], count);
+    setEmptyMessage(null);
+    void roll(value, [], count, "taste");
   }
 
   function onExample() {
@@ -105,12 +268,22 @@ export default function App() {
     setSeenIds([]);
     setProfile(null);
     setRecs([]);
-    void roll(EXAMPLE, [], count);
+    setEmptyMessage(null);
+    void roll(EXAMPLE, [], count, "taste");
   }
 
   function onRollAgain() {
+    if (view === "random") {
+      void roll(input.trim(), seenIds, 1, "random");
+      return;
+    }
     if (!profile) return;
-    void roll(profile.name, seenIds, count);
+    void roll(profile.name, seenIds, count, "taste");
+  }
+
+  function onDice() {
+    setDiceRolling(true);
+    void roll(input.trim(), seenIds, 1, "random");
   }
 
   return (
@@ -120,8 +293,8 @@ export default function App() {
         <p className="eyebrow">AniList taste reader</p>
         <h1>Taste Roll</h1>
         <p className="lede">
-          Paste a public AniList profile. We read the list, weigh the favorites,
-          and deal one or two unseen titles that actually match.
+          Paste a public AniList profile for a personal pick, roll the dice for
+          something random, or see what people are watching now.
         </p>
       </header>
 
@@ -140,12 +313,11 @@ export default function App() {
             onChange={(event) => setInput(event.target.value)}
           />
           <button className="primary" type="submit" disabled={loading}>
-            {loading ? "Reading list…" : "Recommend"}
+            {loading && view === "taste" ? "Reading list…" : "Recommend"}
           </button>
         </div>
-
-        <div className="toolbar">
-          <button className="chip" type="button" onClick={onExample} disabled={loading}>
+        <div className="helper-row">
+          <button className="chip example" type="button" onClick={onExample} disabled={loading}>
             Try Karugy
           </button>
           <div className="count-toggle" role="group" aria-label="How many recommendations">
@@ -165,6 +337,162 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        <div className="mode-row">
+          <button
+            className={`mode-btn dice ${diceRolling ? "rolling" : ""} ${view === "random" ? "on" : ""}`}
+            type="button"
+            onClick={onDice}
+            disabled={loading}
+          >
+            <DiceIcon />
+            Random Dice
+          </button>
+          <button
+            className={`mode-btn ${view === "popular" ? "on" : ""}`}
+            type="button"
+            onClick={() => void loadPopular()}
+            disabled={loading}
+          >
+            Popular Now
+          </button>
+        </div>
+
+        <div className="filters">
+          <div className="filter-block">
+            <div className="filter-head">
+              <p className="field-label">Release year</p>
+              {filtersActive ? <p className="filter-summary">{filterSummary}</p> : null}
+            </div>
+            <div className="year-row">
+              <div className="count-toggle" role="group" aria-label="Release year">
+                <button
+                  type="button"
+                  className={yearChoice === "any" ? "on" : ""}
+                  onClick={() => {
+                    setYearChoice("any");
+                    resetRollMemory();
+                  }}
+                >
+                  Any year
+                </button>
+                <button
+                  type="button"
+                  className={yearChoice === "recent" ? "on" : ""}
+                  title="Titles from the last 12 months, including 2025 and 2026"
+                  onClick={() => {
+                    setYearChoice("recent");
+                    resetRollMemory();
+                  }}
+                >
+                  Last year
+                </button>
+              </div>
+              <label className={`year-select ${specificYear ? "on" : ""}`}>
+                <span className="sr-only">Specific release year</span>
+                <select
+                  value={specificYear ? yearChoice : ""}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setYearChoice(value ? (value as YearChoice) : "any");
+                    resetRollMemory();
+                  }}
+                >
+                  <option value="">Specific year</option>
+                  {YEARS.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div className="filter-block">
+            <p className="field-label">Genre</p>
+            <div className="chip-wrap" role="group" aria-label="Genre">
+              <button
+                type="button"
+                className={`chip ${genres.length === 0 ? "on" : ""}`}
+                aria-pressed={genres.length === 0}
+                onClick={() => {
+                  setGenres([]);
+                  resetRollMemory();
+                }}
+              >
+                Any
+              </button>
+              {GENRES.map((genre) => (
+                <button
+                  key={genre}
+                  type="button"
+                  className={`chip ${genres.includes(genre) ? "on" : ""}`}
+                  aria-pressed={genres.includes(genre)}
+                  onClick={() => toggleGenre(genre)}
+                >
+                  {genre}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="filter-block">
+            <p className="field-label">Topic</p>
+            <div className="topic-row">
+              <input
+                value={topicDraft}
+                onChange={(event) => setTopicDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addTopic(topicDraft);
+                  }
+                }}
+                placeholder="Optional tag, like Isekai"
+                aria-label="AniList tag or topic"
+              />
+              <button className="chip add-topic" type="button" onClick={() => addTopic(topicDraft)}>
+                Add
+              </button>
+            </div>
+            <div className="chip-wrap">
+              {TOPIC_CHIPS.map((topic) => (
+                <button
+                  key={topic}
+                  type="button"
+                  className={`chip quiet ${topics.includes(topic) ? "on" : ""}`}
+                  aria-pressed={topics.includes(topic)}
+                  onClick={() => {
+                    if (topics.includes(topic)) {
+                      setTopics((current) => current.filter((item) => item !== topic));
+                      resetRollMemory();
+                      return;
+                    }
+                    addTopic(topic);
+                  }}
+                >
+                  {topic}
+                </button>
+              ))}
+              {topics
+                .filter((topic) => !TOPIC_CHIPS.includes(topic))
+                .map((topic) => (
+                  <button
+                    key={topic}
+                    type="button"
+                    className="chip on"
+                    onClick={() => {
+                      setTopics((current) => current.filter((item) => item !== topic));
+                      resetRollMemory();
+                    }}
+                  >
+                    {topic} ×
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
       </form>
 
       {error ? (
@@ -176,15 +504,29 @@ export default function App() {
       {loading ? (
         <section className="status" aria-live="polite">
           <div className="pulse" />
-          <p>Analyzing the profile, favorites, and full anime list…</p>
-          <div className="skeleton-grid">
-            <div className="skeleton-card" />
-            {count === 2 ? <div className="skeleton-card" /> : null}
-          </div>
+          <p>
+            {view === "popular"
+              ? "Loading what’s trending on AniList…"
+              : diceRolling
+                ? "Rolling a random anime…"
+                : "Analyzing the profile, favorites, and full anime list…"}
+          </p>
+          {view === "popular" ? (
+            <div className="popular-grid">
+              {Array.from({ length: 8 }, (_, index) => (
+                <div className="skeleton-poster" key={index} />
+              ))}
+            </div>
+          ) : (
+            <div className={`skeleton-grid ${view === "random" || count === 1 ? "single" : ""}`}>
+              <div className="skeleton-card" />
+              {view !== "random" && count === 2 ? <div className="skeleton-card" /> : null}
+            </div>
+          )}
         </section>
       ) : null}
 
-      {profile && !loading ? (
+      {profile && view === "taste" && !loading ? (
         <section className="taste" aria-label="Taste summary">
           {profile.avatar ? (
             <img src={profile.avatar} alt="" className="avatar" />
@@ -208,6 +550,12 @@ export default function App() {
         </section>
       ) : null}
 
+      {emptyMessage && !loading ? (
+        <div className="banner empty" role="status">
+          {emptyMessage}
+        </div>
+      ) : null}
+
       {recs.length > 0 && !loading ? (
         <section className="results" key={revealKey}>
           <div className="results-head">
@@ -216,9 +564,9 @@ export default function App() {
               className="roll"
               type="button"
               onClick={onRollAgain}
-              disabled={!canRoll}
+              disabled={loading || (view === "taste" && !profile)}
             >
-              Roll Again
+              {view === "random" ? "Roll Dice Again" : "Roll Again"}
             </button>
           </div>
           <div className={`cards ${recs.length === 1 ? "single" : ""}`}>
@@ -251,7 +599,7 @@ export default function App() {
                   </div>
                   {item.synopsis ? <p className="synopsis">{item.synopsis}</p> : null}
                   <p className="why">
-                    <span>Why this fits you</span>
+                    <span>{view === "taste" ? "Why this fits you" : "Random dice"}</span>
                     {item.why}
                   </p>
                   <a
@@ -266,7 +614,7 @@ export default function App() {
               </article>
             ))}
           </div>
-          {remaining != null ? (
+          {remaining != null && view === "taste" ? (
             <p className="footnote">
               {remaining} more unseen matches still in the pool for this profile.
             </p>
@@ -274,9 +622,51 @@ export default function App() {
         </section>
       ) : null}
 
-      <footer>
-        Data from the public AniList GraphQL API. Already-listed titles are left out.
-      </footer>
+      {popular.length > 0 && !loading ? (
+        <section className="results" key={`popular-${revealKey}`}>
+          <div className="results-head">
+            <h2>{heading}</h2>
+            <button
+              className="roll"
+              type="button"
+              onClick={() => void loadPopular()}
+              disabled={loading}
+            >
+              Refresh
+            </button>
+          </div>
+          <div className="popular-grid">
+            {popular.map((item, index) => (
+              <article
+                className="popular-card"
+                key={item.id}
+                style={{ animationDelay: `${index * 40}ms` }}
+              >
+                <div className="popular-cover">
+                  {item.coverImage ? <img src={item.coverImage} alt="" /> : null}
+                </div>
+                <div className="popular-body">
+                  <p className="meta">{metaLine(item)}</p>
+                  <h3>{item.title}</h3>
+                  <div className="genres">
+                    {item.genres.slice(0, 3).map((genre) => (
+                      <span key={genre}>{genre}</span>
+                    ))}
+                  </div>
+                  <a
+                    className="anilist-link"
+                    href={item.siteUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View on AniList
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

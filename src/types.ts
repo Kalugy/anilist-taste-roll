@@ -22,12 +22,19 @@ export type Recommendation = {
   synopsis: string;
   why: string;
   siteUrl: string;
+  airing?: string | null;
 };
 
 export type RecommendResponse = {
-  profile: ProfileSummary;
+  mode?: "taste" | "random";
+  profile: ProfileSummary | null;
   recommendations: Recommendation[];
   remaining: number;
+  emptyMessage?: string | null;
+};
+
+export type PopularResponse = {
+  items: Recommendation[];
 };
 
 export type ApiError = {

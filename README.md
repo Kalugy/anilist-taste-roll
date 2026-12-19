@@ -2,7 +2,11 @@
 
 Paste a public AniList profile URL or username and get one or two personalized anime recommendations.
 
-The app reads the user's favorites, highest scores, genre/tag taste, and full anime list through AniList's public GraphQL API. Already-listed titles are excluded, and **Roll Again** draws fresh picks for the current session.
+The app reads the user's favorites, highest scores, genre/tag taste, and full anime list through AniList's public GraphQL API. Already-listed titles are excluded, and **Roll Again** draws fresh picks for the current session. Release year and genre/topic filters can narrow the roll while keeping recommendations tied to the profile's taste.
+
+**Random Dice** ignores taste weighting and can be used with or without a profile. **Popular Now** lists currently trending AniList titles. Both still respect active year and genre/topic filters.
+
+Local development still uses the Express server. Vercel deployments use `api/health.ts`, `api/recommend.ts`, `api/random.ts`, and `api/popular.ts`.
 
 ## Run locally
 

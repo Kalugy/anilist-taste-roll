@@ -11,7 +11,8 @@
     "build": "tsc -p tsconfig.server.json --noEmit && vite build",
     "start": "tsx server/index.ts",
     "preview": "tsx server/index.ts",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "verify:vercel": "tsx scripts/check-vercel-adapters.mjs"
   },
   "dependencies": {
     "express": "^5.3.0",

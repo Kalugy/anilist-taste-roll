@@ -26,6 +26,11 @@ export type AnimeMedia = {
   bannerImage?: string | null;
   meanScore?: number | null;
   seasonYear?: number | null;
+  startDate?: {
+    year?: number | null;
+    month?: number | null;
+    day?: number | null;
+  } | null;
   format?: string | null;
   episodes?: number | null;
   genres?: string[] | null;
@@ -33,6 +38,11 @@ export type AnimeMedia = {
   description?: string | null;
   siteUrl?: string | null;
   status?: string | null;
+  popularity?: number | null;
+  trending?: number | null;
+  nextAiringEpisode?: {
+    episode?: number | null;
+  } | null;
 };
 
 export type ListStatus =
@@ -81,17 +91,26 @@ export type RecommendationCard = {
   synopsis: string;
   why: string;
   siteUrl: string;
+  airing?: string | null;
+};
+
+export type ProfileSummary = {
+  name: string;
+  siteUrl: string;
+  avatar: string | null;
+  animeCount: number;
+  meanScore: number | null;
+  topGenres: string[];
 };
 
 export type RecommendResponse = {
-  profile: {
-    name: string;
-    siteUrl: string;
-    avatar: string | null;
-    animeCount: number;
-    meanScore: number | null;
-    topGenres: string[];
-  };
+  mode?: "taste" | "random";
+  profile: ProfileSummary | null;
   recommendations: RecommendationCard[];
   remaining: number;
+  emptyMessage?: string | null;
+};
+
+export type PopularResponse = {
+  items: RecommendationCard[];
 };

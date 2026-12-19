@@ -1,9 +1,9 @@
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AniListError } from "./anilist.ts";
-import { parseAnilistUsername } from "./parse.ts";
-import { peekListedIds, recommendForUser } from "./recommend.ts";
+import { AniListError } from "./anilist";
+import { healthPayload, popularPayload, recommendPayload } from "./handler";
+import { peekListedIds } from "./recommend";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -15,32 +15,33 @@ app.disable("x-powered-by");
 app.use(express.json({ limit: "32kb" }));
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true });
+  res.json(healthPayload());
 });
 
 app.post("/api/recommend", async (req, res) => {
-  try {
-    const input = typeof req.body?.input === "string" ? req.body.input : "";
-    const count = req.body?.count === 1 ? 1 : 2;
-    const excludeIds = Array.isArray(req.body?.excludeIds)
-      ? req.body.excludeIds.filter((id: unknown) => Number.isInteger(id))
-      : [];
-    const username = parseAnilistUsername(input);
-    const result = await recommendForUser({ username, count, excludeIds });
-    res.json(result);
-  } catch (error) {
-    const status =
-      error && typeof error === "object" && "status" in error
-        ? Number((error as { status: number }).status) || 500
-        : 500;
-    const code =
-      error && typeof error === "object" && "code" in error
-        ? String((error as { code: string }).code)
-        : "SERVER_ERROR";
-    const message =
-      error instanceof Error ? error.message : "Something went wrong.";
-    res.status(status).json({ error: { code, message } });
-  }
+  const result = await recommendPayload(req.body);
+  res.status(result.status).json(result.payload);
+});
+
+app.post("/api/random", async (req, res) => {
+  const result = await recommendPayload({ ...(req.body || {}), mode: "random" });
+  res.status(result.status).json(result.payload);
+});
+
+app.get("/api/popular", async (req, res) => {
+  const genres = typeof req.query.genres === "string" ? req.query.genres.split(",") : [];
+  const topics = typeof req.query.topics === "string" ? req.query.topics.split(",") : [];
+  const result = await popularPayload({
+    yearFilter: req.query.yearFilter,
+    genres,
+    topics,
+  });
+  res.status(result.status).json(result.payload);
+});
+
+app.post("/api/popular", async (req, res) => {
+  const result = await popularPayload(req.body);
+  res.status(result.status).json(result.payload);
 });
 
 app.get("/api/debug/listed/:username", (req, res) => {

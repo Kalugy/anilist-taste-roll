@@ -1,10 +1,19 @@
-import { AniListError, anilistQuery } from "./anilist.ts";
+import { AniListError, anilistQuery } from "./anilist";
+import {
+  currentYear,
+  emptyFilterMessage,
+  filtersAreActive,
+  matchesFilters,
+  mediaYear,
+  recentStartFuzzy,
+  type RecommendFilters,
+} from "./filters";
 import {
   clipSynopsis,
   displayTitle,
   normalizeUserScore,
   stripHtml,
-} from "./text.ts";
+} from "./text";
 import type {
   AnimeMedia,
   ListStatus,
@@ -12,7 +21,7 @@ import type {
   RecommendationCard,
   TasteProfile,
   TasteShow,
-} from "./types.ts";
+} from "./types";
 
 const MEDIA_FIELDS = `
   id
@@ -24,6 +33,7 @@ const MEDIA_FIELDS = `
   bannerImage
   meanScore
   seasonYear
+  startDate { year month day }
   format
   episodes
   genres
@@ -109,6 +119,7 @@ type CachedTaste = {
 };
 
 const cache = new Map<string, CachedTaste>();
+const filterCache = new Map<string, { expires: number; media: AnimeMedia[] }>();
 const CACHE_MS = 10 * 60 * 1000;
 
 function cacheKey(username: string) {
@@ -486,10 +497,144 @@ async function fetchGenreCandidates(profile: TasteProfile) {
   return collected.filter(usableMedia);
 }
 
+function filterCacheKey(username: string, filters: RecommendFilters) {
+  return [
+    username.toLowerCase(),
+    filters.year.kind === "year" ? filters.year.year : filters.year.kind,
+    filters.genres.join(","),
+    filters.topics.join(","),
+  ].join("|");
+}
+
+async function queryMediaPage(variables: {
+  genres?: string[] | null;
+  tags?: string[] | null;
+  year?: number | null;
+  startGreater?: number | null;
+  perPage?: number;
+}) {
+  const args = [
+    "type: ANIME",
+    "sort: SCORE_DESC",
+    "isAdult: false",
+    "averageScore_greater: 68",
+    "status_in: [FINISHED, RELEASING]",
+  ];
+  const defs = ["$perPage: Int"];
+  const gqlVars: Record<string, unknown> = { perPage: variables.perPage ?? 25 };
+
+  if (variables.genres?.length) {
+    defs.push("$genres: [String]");
+    args.push("genre_in: $genres");
+    gqlVars.genres = variables.genres;
+  }
+  if (variables.tags?.length) {
+    defs.push("$tags: [String]");
+    args.push("tag_in: $tags");
+    gqlVars.tags = variables.tags;
+  }
+  if (variables.year) {
+    defs.push("$year: Int");
+    args.push("seasonYear: $year");
+    gqlVars.year = variables.year;
+  }
+  if (variables.startGreater) {
+    defs.push("$startGreater: FuzzyDateInt");
+    args.push("startDate_greater: $startGreater");
+    gqlVars.startGreater = variables.startGreater;
+  }
+
+  const data = await anilistQuery<{ Page: { media: AnimeMedia[] } }>(
+    `
+    query (${defs.join(", ")}) {
+      Page(page: 1, perPage: $perPage) {
+        media(${args.join(", ")}) { ${MEDIA_FIELDS} }
+      }
+    }
+    `,
+    gqlVars,
+  );
+  return (data.Page.media || []).filter(usableMedia);
+}
+
+async function fetchFilterCandidates(
+  username: string,
+  profile: TasteProfile,
+  filters: RecommendFilters,
+): Promise<AnimeMedia[]> {
+  if (!filtersAreActive(filters)) return [];
+
+  const key = filterCacheKey(username, filters);
+  const cached = filterCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.media;
+
+  const tasteGenres = profile.topGenres.slice(0, 2).map((genre) => genre.name);
+  const genreQueries =
+    filters.genres.length > 0
+      ? filters.genres.slice(0, 3).map((genre) => [genre])
+      : [tasteGenres];
+  const topicQueries =
+    filters.topics.length > 0
+      ? filters.topics.slice(0, 2).map((topic) => [topic])
+      : [null];
+  const collected: AnimeMedia[] = [];
+
+  const years =
+    filters.year.kind === "year"
+      ? [filters.year.year]
+      : filters.year.kind === "recent"
+        ? [currentYear(), currentYear() - 1]
+        : [null];
+
+  for (const year of years) {
+    for (const genres of genreQueries) {
+      for (const tags of topicQueries) {
+        collected.push(
+          ...(await queryMediaPage({
+            genres,
+            tags,
+            year,
+            perPage: 20,
+          })),
+        );
+      }
+    }
+
+    if (filters.genres.length > 0 || filters.topics.length > 0) {
+      collected.push(
+        ...(await queryMediaPage({
+          genres: filters.genres.length === 1 ? filters.genres : null,
+          tags: filters.topics.length === 1 ? filters.topics : null,
+          year,
+          perPage: 20,
+        })),
+      );
+    }
+  }
+
+  if (filters.year.kind === "recent") {
+    collected.push(
+      ...(await queryMediaPage({
+        genres: filters.genres.length === 1 ? filters.genres : tasteGenres,
+        tags: filters.topics.length === 1 ? filters.topics : null,
+        startGreater: recentStartFuzzy(),
+        perPage: 20,
+      })),
+    );
+  }
+
+  const unique = new Map<number, AnimeMedia>();
+  for (const media of collected) unique.set(media.id, media);
+  const media = [...unique.values()].filter((item) => matchesFilters(item, filters));
+  filterCache.set(key, { expires: Date.now() + CACHE_MS, media });
+  return media;
+}
+
 function scoreCandidates(
   profile: TasteProfile,
   community: { media: AnimeMedia; seed: TasteShow; rating: number }[],
   genreMedia: AnimeMedia[],
+  minScore = 1.2,
 ): Candidate[] {
   const listed = new Set(profile.listedIds);
   const seedIds = new Set(profile.seeds.map((s) => s.id));
@@ -558,7 +703,7 @@ function scoreCandidates(
   }
 
   return [...byId.values()]
-    .filter((candidate) => candidate.score > 1.2)
+    .filter((candidate) => candidate.score > minScore)
     .sort((a, b) => b.score - a.score);
 }
 
@@ -610,7 +755,7 @@ function toCard(candidate: Candidate, profile: TasteProfile): RecommendationCard
     coverImage: media.coverImage?.extraLarge || media.coverImage?.large || null,
     coverColor: media.coverImage?.color || null,
     meanScore: media.meanScore ?? null,
-    year: media.seasonYear ?? null,
+    year: mediaYear(media),
     format: media.format ?? null,
     episodes: media.episodes ?? null,
     genres: media.genres || [],
@@ -688,40 +833,113 @@ async function buildPool(username: string): Promise<CachedTaste> {
   return entry;
 }
 
+function profileSummary(profile: TasteProfile) {
+  return {
+    name: profile.name,
+    siteUrl: profile.siteUrl,
+    avatar: profile.avatar,
+    animeCount: profile.animeCount,
+    meanScore: profile.meanScore,
+    topGenres: profile.topGenres.slice(0, 4).map((g) => g.name),
+  };
+}
+
 export async function recommendForUser(options: {
   username: string;
   count: 1 | 2;
   excludeIds?: number[];
+  filters?: RecommendFilters;
 }): Promise<RecommendResponse> {
+  const filters = options.filters ?? {
+    year: { kind: "any" as const },
+    genres: [],
+    topics: [],
+  };
   const { profile, candidates } = await buildPool(options.username);
+  const extraMedia = await fetchFilterCandidates(options.username, profile, filters);
+  const merged = extraMedia.length
+    ? scoreCandidates(profile, [], extraMedia, 0).reduce((list, candidate) => {
+        if (!list.some((item) => item.media.id === candidate.media.id)) {
+          list.push(candidate);
+        }
+        return list;
+      }, [...candidates])
+    : [...candidates];
+
+  if (filtersAreActive(filters)) {
+    for (const candidate of merged) {
+      if (!matchesFilters(candidate.media, filters)) continue;
+      const genreHits = filters.genres.filter((genre) =>
+        (candidate.media.genres || []).includes(genre),
+      ).length;
+      candidate.score += 2.4 + genreHits * 0.6;
+    }
+  }
+
+  merged.sort((a, b) => b.score - a.score);
+
   const exclude = new Set(options.excludeIds || []);
-  const available = candidates.filter((candidate) => !exclude.has(candidate.media.id));
+  const matching = merged.filter((candidate) => matchesFilters(candidate.media, filters));
+  const available = matching.filter((candidate) => !exclude.has(candidate.media.id));
   const topTier = available.slice(0, Math.max(10, options.count * 8));
 
   if (topTier.length === 0) {
-    throw new AniListError(
-      "You've already rolled through the strongest matches for this session. Clear the page or try another profile.",
-      409,
-      "POOL_EXHAUSTED",
-    );
+    return {
+      profile: profileSummary(profile),
+      recommendations: [],
+      remaining: 0,
+      emptyMessage: emptyFilterMessage(
+        profile.name,
+        filters,
+        matching.length > 0,
+      ),
+    };
   }
 
   const picks = weightedSample(topTier, Math.min(options.count, topTier.length));
 
   return {
-    profile: {
-      name: profile.name,
-      siteUrl: profile.siteUrl,
-      avatar: profile.avatar,
-      animeCount: profile.animeCount,
-      meanScore: profile.meanScore,
-      topGenres: profile.topGenres.slice(0, 4).map((g) => g.name),
-    },
+    profile: profileSummary(profile),
     recommendations: picks.map((pick) => toCard(pick, profile)),
     remaining: Math.max(0, available.length - picks.length),
+    emptyMessage: null,
   };
 }
 
 export function peekListedIds(username: string): number[] | null {
   return cache.get(cacheKey(username))?.profile.listedIds ?? null;
+}
+
+export async function getListedContext(username: string): Promise<TasteProfile> {
+  const cached = cache.get(cacheKey(username));
+  if (cached && cached.expires > Date.now()) return cached.profile;
+  return loadTaste(username);
+}
+
+export function toPublicCard(
+  media: AnimeMedia,
+  why: string,
+  airing?: string | null,
+): RecommendationCard {
+  return {
+    id: media.id,
+    title: displayTitle(media.title),
+    romaji: media.title.romaji,
+    english: media.title.english,
+    coverImage: media.coverImage?.extraLarge || media.coverImage?.large || null,
+    coverColor: media.coverImage?.color || null,
+    meanScore: media.meanScore ?? null,
+    year: mediaYear(media),
+    format: media.format ?? null,
+    episodes: media.episodes ?? null,
+    genres: media.genres || [],
+    synopsis: clipSynopsis(stripHtml(media.description)),
+    why,
+    siteUrl: media.siteUrl || `https://anilist.co/anime/${media.id}`,
+    airing: airing ?? null,
+  };
+}
+
+export function isUsableMedia(media: AnimeMedia | null | undefined): media is AnimeMedia {
+  return usableMedia(media);
 }
