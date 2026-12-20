@@ -111,6 +111,7 @@ export default function App() {
   const [remaining, setRemaining] = useState<number | null>(null);
   const [revealKey, setRevealKey] = useState(0);
   const [view, setView] = useState<ViewMode>("taste");
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const specificYear = yearChoice !== "any" && yearChoice !== "recent";
   const filtersActive = yearChoice !== "any" || genres.length > 0 || topics.length > 0;
@@ -358,9 +359,20 @@ export default function App() {
           >
             Popular Now
           </button>
+          <button
+            className={`mode-btn ${filtersOpen || filtersActive ? "on" : ""}`}
+            type="button"
+            aria-expanded={filtersOpen}
+            aria-controls="recommender-filters"
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            {filtersOpen ? "Hide filters" : "Filters"}
+            {filtersActive ? " · on" : ""}
+          </button>
         </div>
 
-        <div className="filters">
+        {filtersOpen ? (
+        <div className="filters" id="recommender-filters">
           <div className="filter-block">
             <div className="filter-head">
               <p className="field-label">Release year</p>
@@ -495,6 +507,7 @@ export default function App() {
             </div>
           </div>
         </div>
+        ) : null}
       </form>
 
       {error ? (

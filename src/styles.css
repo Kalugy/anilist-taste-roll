@@ -235,6 +235,7 @@ input:focus {
 
 .mode-row {
   margin-top: 18px;
+  flex-wrap: wrap;
 }
 
 .mode-btn {
