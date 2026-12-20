@@ -1,7 +1,7 @@
-import { AniListError, anilistQuery } from "./anilist";
-import { parseAnilistProfileUrl } from "./parse";
-import { displayTitle, normalizeUserScore } from "./text";
-import type { ListStatus } from "./types";
+import { AniListError, anilistQuery } from "./anilist.js";
+import { parseAnilistProfileUrl } from "./parse.js";
+import { displayTitle, normalizeUserScore } from "./text.js";
+import type { ListStatus } from "./types.js";
 
 const LIKED_SCORE = 70;
 

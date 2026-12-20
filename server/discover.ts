@@ -1,21 +1,21 @@
-import { anilistQuery } from "./anilist";
+import { anilistQuery } from "./anilist.js";
 import {
   currentYear,
   matchesFilters,
   recentStartFuzzy,
   type RecommendFilters,
-} from "./filters";
+} from "./filters.js";
 import {
   getListedContext,
   isUsableMedia,
   toPublicCard,
-} from "./recommend";
+} from "./recommend.js";
 import type {
   AnimeMedia,
   PopularResponse,
   RecommendResponse,
   TasteProfile,
-} from "./types";
+} from "./types.js";
 
 const DISCOVER_FIELDS = `
   id

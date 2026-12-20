@@ -1,4 +1,4 @@
-import { healthPayload } from "../server/handler";
+import { healthPayload } from "../server/handler.js";
 
 type VercelRequest = {
   method?: string;

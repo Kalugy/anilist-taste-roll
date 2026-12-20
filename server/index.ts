@@ -1,9 +1,9 @@
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AniListError } from "./anilist";
-import { comparePayload, healthPayload, popularPayload, recommendPayload } from "./handler";
-import { peekListedIds } from "./recommend";
+import { AniListError } from "./anilist.js";
+import { comparePayload, healthPayload, popularPayload, recommendPayload } from "./handler.js";
+import { peekListedIds } from "./recommend.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);

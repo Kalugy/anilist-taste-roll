@@ -1,4 +1,4 @@
-import { popularPayload } from "../server/handler";
+import { popularPayload } from "../server/handler.js";
 
 type VercelRequest = {
   method?: string;

@@ -1,8 +1,8 @@
-import { parseAnilistUsername } from "./parse";
-import { parseRecommendFilters } from "./filters";
-import { popularNow, randomAnime } from "./discover";
-import { recommendForUser } from "./recommend";
-import { compareProfiles } from "./compare";
+import { parseAnilistUsername } from "./parse.js";
+import { parseRecommendFilters } from "./filters.js";
+import { popularNow, randomAnime } from "./discover.js";
+import { recommendForUser } from "./recommend.js";
+import { compareProfiles } from "./compare.js";
 
 export type ApiResult = {
   status: number;

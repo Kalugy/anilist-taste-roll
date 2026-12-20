@@ -1,4 +1,4 @@
-import { comparePayload } from "../server/handler";
+import { comparePayload } from "../server/handler.js";
 
 type VercelRequest = {
   method?: string;

@@ -1,4 +1,4 @@
-import { recommendPayload } from "../server/handler";
+import { recommendPayload } from "../server/handler.js";
 
 type VercelRequest = {
   method?: string;

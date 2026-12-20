@@ -1,4 +1,4 @@
-import type { AnimeMedia } from "./types";
+import type { AnimeMedia } from "./types.js";
 
 export const ANILIST_GENRES = [
   "Action",

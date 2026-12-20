@@ -1,4 +1,4 @@
-import { AniListError, anilistQuery } from "./anilist";
+import { AniListError, anilistQuery } from "./anilist.js";
 import {
   currentYear,
   emptyFilterMessage,
@@ -7,13 +7,13 @@ import {
   mediaYear,
   recentStartFuzzy,
   type RecommendFilters,
-} from "./filters";
+} from "./filters.js";
 import {
   clipSynopsis,
   displayTitle,
   normalizeUserScore,
   stripHtml,
-} from "./text";
+} from "./text.js";
 import type {
   AnimeMedia,
   ListStatus,
@@ -21,7 +21,7 @@ import type {
   RecommendationCard,
   TasteProfile,
   TasteShow,
-} from "./types";
+} from "./types.js";
 
 const MEDIA_FIELDS = `
   id
