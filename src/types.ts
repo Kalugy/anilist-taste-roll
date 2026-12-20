@@ -43,6 +43,12 @@ export type CompareTitle = {
   coverImage: string | null;
 };
 
+export type CompareRatedTitle = CompareTitle & {
+  scoreOne: number;
+  scoreTwo: number;
+  bothHigh: boolean;
+};
+
 export type CompareProfile = {
   name: string;
   siteUrl: string;
@@ -58,6 +64,10 @@ export type CompareResponse = {
   personTwo: CompareProfile;
   shared: CompareTitle[];
   message: string;
+  rankedShared?: CompareRatedTitle[];
+  highlyRated?: CompareRatedTitle[];
+  highlyRatedCount?: number;
+  otherSharedCount?: number;
 };
 
 export type ApiError = {

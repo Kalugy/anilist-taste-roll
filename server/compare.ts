@@ -1,5 +1,5 @@
 import { AniListError, anilistQuery } from "./anilist.js";
-import { parseAnilistProfileUrl } from "./parse.js";
+import { parseAnilistProfileUrl, parseAnilistUsername } from "./parse.js";
 import { displayTitle, normalizeUserScore } from "./text.js";
 import type { ListStatus } from "./types.js";
 
@@ -42,6 +42,12 @@ export type CompareTitle = {
   coverImage: string | null;
 };
 
+export type CompareRatedTitle = CompareTitle & {
+  scoreOne: number;
+  scoreTwo: number;
+  bothHigh: boolean;
+};
+
 export type CompareProfile = {
   name: string;
   siteUrl: string;
@@ -57,11 +63,20 @@ export type CompareResponse = {
   personTwo: CompareProfile;
   shared: CompareTitle[];
   message: string;
+  rankedShared?: CompareRatedTitle[];
+  highlyRated?: CompareRatedTitle[];
+  highlyRatedCount?: number;
+  otherSharedCount?: number;
+};
+
+type RatedTitle = CompareTitle & {
+  score: number;
+  high: boolean;
 };
 
 type TasteSet = {
   profile: CompareProfile;
-  titles: Map<number, CompareTitle>;
+  titles: Map<number, RatedTitle>;
 };
 
 function isLikedOrCompleted(
@@ -152,33 +167,32 @@ async function loadLikedOrCompleted(username: string): Promise<TasteSet> {
     );
   }
 
-  const titles = new Map<number, CompareTitle>();
+  const titles = new Map<number, RatedTitle>();
 
   for (const node of user.favourites?.anime.nodes || []) {
     titles.set(node.id, {
       id: node.id,
       title: displayTitle(node.title),
       coverImage: null,
+      score: 0,
+      high: true,
     });
   }
 
   for (const list of listData.MediaListCollection.lists) {
     for (const entry of list.entries) {
       if (!entry.media) continue;
-      if (
-        !isLikedOrCompleted(
-          entry.status,
-          entry.score,
-          scoreFormat,
-          favoriteIds.has(entry.media.id),
-        )
-      ) {
+      const favorite = favoriteIds.has(entry.media.id);
+      if (!isLikedOrCompleted(entry.status, entry.score, scoreFormat, favorite)) {
         continue;
       }
+      const score = normalizeUserScore(entry.score, scoreFormat);
       titles.set(entry.media.id, {
         id: entry.media.id,
         title: displayTitle(entry.media.title),
         coverImage: entry.media.coverImage?.large ?? null,
+        score,
+        high: favorite || score >= LIKED_SCORE,
       });
     }
   }
@@ -223,7 +237,71 @@ export async function compareProfiles(
     unionCount,
     personOne: personOne.profile,
     personTwo: personTwo.profile,
-    shared: shared.slice(0, 12),
+    shared: shared.slice(0, 12).map(({ id, title, coverImage }) => ({ id, title, coverImage })),
+    message,
+  };
+}
+
+function rankShared(personOne: TasteSet, personTwo: TasteSet): CompareRatedTitle[] {
+  return [...personOne.titles.values()]
+    .filter((title) => personTwo.titles.has(title.id))
+    .map((title) => {
+      const other = personTwo.titles.get(title.id)!;
+      return {
+        id: title.id,
+        title: title.title,
+        coverImage: title.coverImage || other.coverImage,
+        scoreOne: title.score,
+        scoreTwo: other.score,
+        bothHigh: title.high && other.high,
+      };
+    })
+    .sort((a, b) => {
+      if (a.bothHigh !== b.bothHigh) return a.bothHigh ? -1 : 1;
+      const aFloor = Math.min(a.scoreOne, a.scoreTwo);
+      const bFloor = Math.min(b.scoreOne, b.scoreTwo);
+      if (aFloor !== bFloor) return bFloor - aFloor;
+      const aAvg = (a.scoreOne + a.scoreTwo) / 2;
+      const bAvg = (b.scoreOne + b.scoreTwo) / 2;
+      if (aAvg !== bAvg) return bAvg - aAvg;
+      return a.title.localeCompare(b.title);
+    });
+}
+
+export async function compareUsernames(
+  profileInput: string,
+  otherUsername: string,
+): Promise<CompareResponse> {
+  const firstName = parseAnilistUsername(profileInput);
+  const secondName = parseAnilistUsername(otherUsername);
+  const [personOne, personTwo] = await Promise.all([
+    loadLikedOrCompleted(firstName),
+    loadLikedOrCompleted(secondName),
+  ]);
+
+  const rankedShared = rankShared(personOne, personTwo);
+  const highlyRated = rankedShared.filter((title) => title.bothHigh);
+  const otherShared = rankedShared.filter((title) => !title.bothHigh);
+  const unionCount = new Set([...personOne.titles.keys(), ...personTwo.titles.keys()]).size;
+  const matchPercent =
+    unionCount === 0 ? 0 : Math.round((rankedShared.length / unionCount) * 100);
+
+  const message =
+    unionCount === 0
+      ? "Neither profile has liked or completed anime to compare yet."
+      : `Your match is ${matchPercent}%`;
+
+  return {
+    matchPercent,
+    sharedCount: rankedShared.length,
+    unionCount,
+    personOne: personOne.profile,
+    personTwo: personTwo.profile,
+    shared: rankedShared.slice(0, 12).map(({ id, title, coverImage }) => ({ id, title, coverImage })),
+    rankedShared: otherShared.slice(0, 24),
+    highlyRated: highlyRated.slice(0, 24),
+    highlyRatedCount: highlyRated.length,
+    otherSharedCount: otherShared.length,
     message,
   };
 }

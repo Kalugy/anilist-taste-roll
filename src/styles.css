@@ -827,6 +827,57 @@ input:focus {
   line-height: 1.3;
 }
 
+.username-compare {
+  margin-top: 48px;
+}
+
+.username-compare h2 {
+  font-size: clamp(2rem, 5vw, 3.2rem);
+}
+
+.username-compare h3 {
+  margin: 26px 0 0;
+  font-size: 1.35rem;
+}
+
+.ranked-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.ranked-list li {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.ranked-list img,
+.ranked-list span {
+  width: 48px;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #1b1713;
+  display: block;
+}
+
+.ranked-list strong,
+.ranked-list small {
+  display: block;
+}
+
+.ranked-list small {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
 @media (max-width: 1024px) {
   .page {
     width: min(1080px, calc(100% - 32px));

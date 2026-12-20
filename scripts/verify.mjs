@@ -185,6 +185,29 @@ assert(selfCompare.ok, `self compare failed: ${JSON.stringify(selfPayload)}`);
 assert(selfPayload.matchPercent === 100, "comparing a profile with itself should be 100%");
 assert(selfPayload.message === "Your match is 100%", "compare message should include the match percent");
 assert(selfPayload.sharedCount > 0, "Karugy should have liked or completed titles");
+assert(!selfPayload.rankedShared, "URL compare should keep the original response shape");
+
+const usernameCompare = await fetch(`${base}/api/compare`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ profile: "https://anilist.co/user/Karugy/", otherUsername: "Karugy" }),
+});
+const usernamePayload = await usernameCompare.json();
+assert(usernameCompare.ok, `username compare failed: ${JSON.stringify(usernamePayload)}`);
+assert(usernamePayload.matchPercent === 100, "username self-compare should be 100%");
+assert(usernamePayload.highlyRated?.length > 0, "username self-compare should list titles both rated high");
+assert(
+  usernamePayload.highlyRated.every((item) => item.bothHigh),
+  "high-rated overlap should only include titles both rated high",
+);
+assert(Array.isArray(usernamePayload.rankedShared), "username compare should return the other shared titles");
+for (let index = 1; index < usernamePayload.highlyRated.length; index += 1) {
+  const previous = usernamePayload.highlyRated[index - 1];
+  const current = usernamePayload.highlyRated[index];
+  const previousFloor = Math.min(previous.scoreOne, previous.scoreTwo);
+  const currentFloor = Math.min(current.scoreOne, current.scoreTwo);
+  assert(previousFloor >= currentFloor, "high-rated titles should be ranked by the lower of the two scores");
+}
 
 const popular = await fetch(`${base}/api/popular`, {
   method: "POST",

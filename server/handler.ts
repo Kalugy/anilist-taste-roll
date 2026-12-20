@@ -2,7 +2,7 @@ import { parseAnilistUsername } from "./parse.js";
 import { parseRecommendFilters } from "./filters.js";
 import { popularNow, randomAnime } from "./discover.js";
 import { recommendForUser } from "./recommend.js";
-import { compareProfiles } from "./compare.js";
+import { compareProfiles, compareUsernames } from "./compare.js";
 
 export type ApiResult = {
   status: number;
@@ -70,7 +70,12 @@ export async function comparePayload(body: unknown): Promise<ApiResult> {
     const record = asRecord(body);
     const personOne = typeof record.personOne === "string" ? record.personOne : "";
     const personTwo = typeof record.personTwo === "string" ? record.personTwo : "";
-    const result = await compareProfiles(personOne, personTwo);
+    const profile = typeof record.profile === "string" ? record.profile : "";
+    const otherUsername = typeof record.otherUsername === "string" ? record.otherUsername : "";
+    const result =
+      profile || otherUsername
+        ? await compareUsernames(profile, otherUsername)
+        : await compareProfiles(personOne, personTwo);
     return { status: 200, payload: result };
   } catch (error) {
     return errorResult(error);
