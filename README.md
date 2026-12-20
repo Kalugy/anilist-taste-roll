@@ -29,6 +29,10 @@ npm run dev
 
 The Vite UI is on port 5173 and proxies `/api` to the backend on port 3000.
 
+## Security
+
+A review of the code and config found no credentials, API keys, tokens, or other secrets. Nothing sensitive is filtered, and the code is safe to keep public. The app calls AniList's public GraphQL API and does not use an API key.
+
 ## Verify
 
 With the production server running:
