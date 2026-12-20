@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import SiteNav from "./SiteNav";
 import type {
   PopularResponse,
   ProfileSummary,
@@ -289,6 +290,7 @@ export default function App() {
   return (
     <div className="page">
       <div className="grain" aria-hidden="true" />
+      <SiteNav />
       <header className="hero">
         <p className="eyebrow">AniList taste reader</p>
         <h1>Taste Roll</h1>

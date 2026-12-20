@@ -6,7 +6,9 @@ The app reads the user's favorites, highest scores, genre/tag taste, and full an
 
 **Random Dice** ignores taste weighting and can be used with or without a profile. **Popular Now** lists currently trending AniList titles. Both still respect active year and genre/topic filters.
 
-Local development still uses the Express server. Vercel deployments use `api/health.ts`, `api/recommend.ts`, `api/random.ts`, and `api/popular.ts`.
+**Compare with friends** lives at `/comparison-with-friends`. Paste two AniList profile URLs and the app scores how much of each person's liked or completed anime overlaps.
+
+Local development still uses the Express server. Vercel deployments use `api/health.ts`, `api/recommend.ts`, `api/random.ts`, `api/popular.ts`, and `api/compare.ts`.
 
 ## Run locally
 

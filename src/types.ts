@@ -37,6 +37,29 @@ export type PopularResponse = {
   items: Recommendation[];
 };
 
+export type CompareTitle = {
+  id: number;
+  title: string;
+  coverImage: string | null;
+};
+
+export type CompareProfile = {
+  name: string;
+  siteUrl: string;
+  avatar: string | null;
+  likedOrCompleted: number;
+};
+
+export type CompareResponse = {
+  matchPercent: number;
+  sharedCount: number;
+  unionCount: number;
+  personOne: CompareProfile;
+  personTwo: CompareProfile;
+  shared: CompareTitle[];
+  message: string;
+};
+
 export type ApiError = {
   error: {
     code?: string;

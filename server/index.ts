@@ -2,7 +2,7 @@ import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AniListError } from "./anilist";
-import { healthPayload, popularPayload, recommendPayload } from "./handler";
+import { comparePayload, healthPayload, popularPayload, recommendPayload } from "./handler";
 import { peekListedIds } from "./recommend";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -41,6 +41,11 @@ app.get("/api/popular", async (req, res) => {
 
 app.post("/api/popular", async (req, res) => {
   const result = await popularPayload(req.body);
+  res.status(result.status).json(result.payload);
+});
+
+app.post("/api/compare", async (req, res) => {
+  const result = await comparePayload(req.body);
   res.status(result.status).json(result.payload);
 });
 

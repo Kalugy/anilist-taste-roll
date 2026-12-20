@@ -2,6 +2,7 @@ import health from "../api/health.ts";
 import recommend from "../api/recommend.ts";
 import random from "../api/random.ts";
 import popular from "../api/popular.ts";
+import compare from "../api/compare.ts";
 
 function mockRes() {
   const out = { statusCode: 200, body: null };
@@ -56,6 +57,21 @@ const popularRes = mockRes();
 await popular({ method: "POST", body: {} }, popularRes);
 if (popularRes.out.statusCode !== 200 || !(popularRes.out.body?.items?.length > 0)) {
   throw new Error(`popular adapter failed: ${JSON.stringify(popularRes.out)}`);
+}
+
+const compareRes = mockRes();
+await compare(
+  {
+    method: "POST",
+    body: {
+      personOne: "https://anilist.co/user/Karugy/",
+      personTwo: "https://anilist.co/user/Karugy/",
+    },
+  },
+  compareRes,
+);
+if (compareRes.out.statusCode !== 200 || compareRes.out.body?.matchPercent !== 100) {
+  throw new Error(`compare adapter failed: ${JSON.stringify(compareRes.out)}`);
 }
 
 console.log("Vercel adapters ok:", rec.title);

@@ -2,6 +2,7 @@ import { parseAnilistUsername } from "./parse";
 import { parseRecommendFilters } from "./filters";
 import { popularNow, randomAnime } from "./discover";
 import { recommendForUser } from "./recommend";
+import { compareProfiles } from "./compare";
 
 export type ApiResult = {
   status: number;
@@ -58,6 +59,18 @@ export async function popularPayload(body: unknown): Promise<ApiResult> {
   try {
     const filters = parseRecommendFilters(asRecord(body));
     const result = await popularNow(filters);
+    return { status: 200, payload: result };
+  } catch (error) {
+    return errorResult(error);
+  }
+}
+
+export async function comparePayload(body: unknown): Promise<ApiResult> {
+  try {
+    const record = asRecord(body);
+    const personOne = typeof record.personOne === "string" ? record.personOne : "";
+    const personTwo = typeof record.personTwo === "string" ? record.personTwo : "";
+    const result = await compareProfiles(personOne, personTwo);
     return { status: 200, payload: result };
   } catch (error) {
     return errorResult(error);

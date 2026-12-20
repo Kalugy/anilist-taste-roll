@@ -165,6 +165,27 @@ assert(
   "dice returned a title already on Karugy's list",
 );
 
+const invalidCompare = await fetch(`${base}/api/compare`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ personOne: "Karugy", personTwo: "https://anilist.co/user/Karugy/" }),
+});
+assert(invalidCompare.status === 400, "compare should reject a bare username");
+
+const selfCompare = await fetch(`${base}/api/compare`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    personOne: "https://anilist.co/user/Karugy/",
+    personTwo: "https://anilist.co/user/Karugy/",
+  }),
+});
+const selfPayload = await selfCompare.json();
+assert(selfCompare.ok, `self compare failed: ${JSON.stringify(selfPayload)}`);
+assert(selfPayload.matchPercent === 100, "comparing a profile with itself should be 100%");
+assert(selfPayload.message === "Your match is 100%", "compare message should include the match percent");
+assert(selfPayload.sharedCount > 0, "Karugy should have liked or completed titles");
+
 const popular = await fetch(`${base}/api/popular`, {
   method: "POST",
   headers: { "Content-Type": "application/json" },
